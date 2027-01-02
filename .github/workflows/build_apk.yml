@@ -5,6 +5,9 @@ on:
     branches: [ main, master ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 concurrency:
   group: talkizy-apk
   cancel-in-progress: true
@@ -132,11 +135,22 @@ jobs:
         run: flutter pub get
 
       - name: Build arm64 Release APK (fast & small)
-        run: flutter build apk --release --target-platform android-arm64
+        run: |
+          flutter build apk --release --target-platform android-arm64
+          cp build/app/outputs/flutter-apk/app-release.apk build/app/outputs/flutter-apk/Talkizy.apk
 
-      - name: Upload Talkizy arm64 APK artifact
+      - name: Upload Talkizy APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Talkizy-Phase2-APK
-          path: build/app/outputs/flutter-apk/app-release.apk
+          name: Talkizy-APK
+          path: build/app/outputs/flutter-apk/Talkizy.apk
           retention-days: 30
+
+      - name: Publish clean public Talkizy.apk release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: Talkizy Latest
+          body: Latest signed Talkizy Android APK. Direct download, no ZIP needed!
+          files: build/app/outputs/flutter-apk/Talkizy.apk
+          make_latest: true
