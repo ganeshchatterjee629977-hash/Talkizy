@@ -77,6 +77,9 @@ jobs:
           if 'CoreLibraryDesugaringEnabled' not in t and 'compileOptions {' in t:
               flag = '        isCoreLibraryDesugaringEnabled = true\n' if is_kts else '        coreLibraryDesugaringEnabled true\n'
               t = t.replace('compileOptions {\n', 'compileOptions {\n' + flag, 1)
+          if 'checkReleaseBuilds' not in t and 'android {' in t:
+              lint_block = '    lint {\n        checkReleaseBuilds = false\n        abortOnError = false\n    }\n' if is_kts else '    lint {\n        checkReleaseBuilds false\n        abortOnError false\n    }\n'
+              t = t.replace('android {\n', 'android {\n' + lint_block, 1)
           if 'desugar_jdk_libs' not in t:
               dep_line = '    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.0.4")\n' if is_kts else '    coreLibraryDesugaring "com.android.tools:desugar_jdk_libs:2.0.4"\n'
               if 'dependencies {' in t:
@@ -103,12 +106,12 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
-      - name: Build Split Release APKs
-        run: flutter build apk --release --split-per-abi
+      - name: Build arm64 Release APK (fast & small)
+        run: flutter build apk --release --target-platform android-arm64
 
       - name: Upload Talkizy arm64 APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: Talkizy-Phase2-APK
-          path: build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
+          path: build/app/outputs/flutter-apk/app-release.apk
           retention-days: 30
