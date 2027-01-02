@@ -35,10 +35,10 @@ jobs:
             fi
           fi
           if [ -f "android/app/build.gradle.kts" ]; then
-            sed -i 's/applicationId = "[^"]*"/applicationId = "com.talkizy.app"/g' android/app/build.gradle.kts
+            sed -i '/applicationId/s/com\.talkizy\.talkizy/com.talkizy.app/g' android/app/build.gradle.kts
           fi
           if [ -f "android/app/build.gradle" ]; then
-            sed -i 's/applicationId "[^"]*"/applicationId "com.talkizy.app"/g' android/app/build.gradle
+            sed -i '/applicationId/s/com\.talkizy\.talkizy/com.talkizy.app/g' android/app/build.gradle
           fi
           if [ -f "google-services.json" ]; then
             mkdir -p android/app
