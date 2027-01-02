@@ -1,0 +1,39 @@
+{
+  "project_info": {
+    "project_number": "1046463931066",
+    "project_id": "baatcheet-9d0cf",
+    "storage_bucket": "baatcheet-9d0cf.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1046463931066:android:67dc47e7c38a1e2de11883",
+        "android_client_info": {
+          "package_name": "com.talkizy.app"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "1046463931066-dqpsncqcq9h4jp218a3p8fg2hgufhm6n.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBVTD_AkYeuuLDkN0mEMcZaBonf9YMFsX0"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "1046463931066-dqpsncqcq9h4jp218a3p8fg2hgufhm6n.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
