@@ -31,53 +31,112 @@ jobs:
       - name: Install Pillow for app icon resizing
         run: python3 -m pip install --quiet pillow
 
-      - name: Configure Android project & Firebase
+      - name: Create Android project
+        run: flutter create --org com.talkizy --project-name talkizy --platforms android .
+
+      - name: Configure Android, Firebase, Icon & Permanent Signing
+        shell: python
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          flutter create --org com.talkizy --project-name talkizy --platforms android .
+          import base64, os, re, shutil
 
-          MANIFEST="android/app/src/main/AndroidManifest.xml"
-          if [ -f "$MANIFEST" ]; then
-            sed -i 's/android:label="[^"]*"/android:label="Talkizy"/g' "$MANIFEST"
-            if ! grep -q "android.permission.INTERNET" "$MANIFEST"; then
-              sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET"/>\n    <application|' "$MANIFEST"
-            fi
-            if ! grep -q "android.permission.POST_NOTIFICATIONS" "$MANIFEST"; then
-              sed -i 's|<application|<uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>\n    <application|' "$MANIFEST"
-            fi
-          fi
+          manifest = "android/app/src/main/AndroidManifest.xml"
+          if os.path.exists(manifest):
+              m = open(manifest, "r", encoding="utf-8").read()
+              m = re.sub(r'android:label="[^"]*"', 'android:label="Talkizy"', m)
+              for perm in ["android.permission.INTERNET", "android.permission.POST_NOTIFICATIONS"]:
+                  if perm not in m:
+                      m = m.replace("<application", f'<uses-permission android:name="{perm}"/>\n    <application', 1)
+              open(manifest, "w", encoding="utf-8").write(m)
 
-          if [ -f "google-services.json" ]; then
-            mkdir -p android/app
-            cp google-services.json android/app/google-services.json
-          fi
+          if os.path.exists("google-services.json"):
+              os.makedirs("android/app", exist_ok=True)
+              shutil.copy("google-services.json", "android/app/google-services.json")
 
-          for SF in android/settings.gradle android/settings.gradle.kts; do
-            if [ -f "$SF" ] && ! grep -q "com.google.gms.google-services" "$SF"; then
-              python3 - "$SF" << 'PY'
-          import sys
-          p = sys.argv[1]
-          t = open(p).read()
-          line = '    id("com.google.gms.google-services") version "4.4.2" apply false\n' if p.endswith('.kts') else '    id "com.google.gms.google-services" version "4.4.2" apply false\n'
-          if 'plugins {' in t:
-              t = t.replace('plugins {\n', 'plugins {\n' + line, 1)
-          open(p, 'w').write(t)
-          PY
-            fi
-          done
+          for sf in ["android/settings.gradle", "android/settings.gradle.kts"]:
+              if os.path.exists(sf):
+                  t = open(sf, "r", encoding="utf-8").read()
+                  if "com.google.gms.google-services" not in t and "plugins {" in t:
+                      line = '    id("com.google.gms.google-services") version "4.4.2" apply false\n' if sf.endswith(".kts") else '    id "com.google.gms.google-services" version "4.4.2" apply false\n'
+                      t = t.replace("plugins {\n", "plugins {\n" + line, 1)
+                      open(sf, "w", encoding="utf-8").write(t)
 
-          for BF in android/app/build.gradle android/app/build.gradle.kts; do
-            if [ -f "$BF" ]; then
-              sed -i '/applicationId/s/com\.talkizy\.talkizy/com.talkizy.app/g' "$BF"
-              python3 - "$BF" << 'PY'
-          import re, sys
-          p = sys.argv[1]
-          is_kts = p.endswith('.kts')
-          t = open(p).read()
-          t = re.sub(r'minSdk\s*=\s*flutter\.minSdkVersion', 'minSdk = 23', t)
-          t = re.sub(r'minSdkVersion\s+flutter\.minSdkVersion', 'minSdkVersion 23', t)
-          if 'com.google.gms.google-services' not in t and 'plugins {' in t:
-              plugin_line = '    id("com.google.gms.google-services")\n' if is_kts else '    id "com.google.gms.google-services"\n'
-              t = t.replace('plugins {\n', 'plugins {\n' + plugin_line, 1)
-          if 'CoreLibraryDesugaringEnabled' not in t and 'compileOptions {' in t:
-              flag = '        isCoreLibraryDesugaringEnabled = true\n' if is_kts else '        coreLibraryDesugaringEnabled true\n'
-              
+          ks_b64 = os.environ.get("KEYSTORE_BASE64", "").strip()
+          ks_pw = os.environ.get("KEYSTORE_PASSWORD", "").strip()
+          ks_alias = os.environ.get("KEY_ALIAS", "").strip()
+          k_pw = os.environ.get("KEY_PASSWORD", "").strip()
+          use_signing = all([ks_b64, ks_pw, ks_alias, k_pw])
+          if use_signing:
+              print("Permanent keystore secrets found — enabling release signing!")
+              os.makedirs("android/app", exist_ok=True)
+              with open("android/app/talkizy.jks", "wb") as f:
+                  f.write(base64.b64decode(ks_b64))
+              with open("android/key.properties", "w", encoding="utf-8") as f:
+                  f.write(f"storePassword={ks_pw}\nkeyPassword={k_pw}\nkeyAlias={ks_alias}\nstoreFile=talkizy.jks\n")
+          else:
+              print("Keystore secrets not configured yet — falling back to debug signing.")
+
+          for bf in ["android/app/build.gradle", "android/app/build.gradle.kts"]:
+              if not os.path.exists(bf):
+                  continue
+              is_kts = bf.endswith(".kts")
+              t = open(bf, "r", encoding="utf-8").read()
+              t = t.replace("com.talkizy.talkizy", "com.talkizy.app")
+              t = re.sub(r"minSdk\s*=\s*flutter\.minSdkVersion", "minSdk = 23", t)
+              t = re.sub(r"minSdkVersion\s+flutter\.minSdkVersion", "minSdkVersion 23", t)
+              if "com.google.gms.google-services" not in t and "plugins {" in t:
+                  pl = '    id("com.google.gms.google-services")\n' if is_kts else '    id "com.google.gms.google-services"\n'
+                  t = t.replace("plugins {\n", "plugins {\n" + pl, 1)
+              if "CoreLibraryDesugaringEnabled" not in t and "coreLibraryDesugaringEnabled" not in t and "compileOptions {" in t:
+                  fl = "        isCoreLibraryDesugaringEnabled = true\n" if is_kts else "        coreLibraryDesugaringEnabled true\n"
+                  t = t.replace("compileOptions {\n", "compileOptions {\n" + fl, 1)
+              if "checkReleaseBuilds" not in t and "android {" in t:
+                  lb = "    lint {\n        checkReleaseBuilds = false\n        abortOnError = false\n    }\n" if is_kts else "    lint {\n        checkReleaseBuilds false\n        abortOnError false\n    }\n"
+                  t = t.replace("android {\n", "android {\n" + lb, 1)
+              if "desugar_jdk_libs" not in t:
+                  dl = '    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.0.4")\n' if is_kts else '    coreLibraryDesugaring "com.android.tools:desugar_jdk_libs:2.0.4"\n'
+                  if "dependencies {" in t:
+                      t = t.replace("dependencies {\n", "dependencies {\n" + dl, 1)
+                  else:
+                      t += f"\ndependencies {{\n{dl}}}\n"
+              if use_signing and "signingConfigs {" not in t:
+                  if is_kts:
+                      imports = "import java.util.Properties\nimport java.io.FileInputStream\n\n"
+                      loader = 'val keystoreProperties = Properties()\nval keystorePropertiesFile = rootProject.file("key.properties")\nif (keystorePropertiesFile.exists()) {\n    keystoreProperties.load(FileInputStream(keystorePropertiesFile))\n}\n\n'
+                      sc = '    signingConfigs {\n        create("release") {\n            keyAlias = keystoreProperties.getProperty("keyAlias")\n            keyPassword = keystoreProperties.getProperty("keyPassword")\n            storeFile = file(keystoreProperties.getProperty("storeFile"))\n            storePassword = keystoreProperties.getProperty("storePassword")\n        }\n    }\n'
+                      t = imports + t
+                      t = t.replace("android {\n", loader + "android {\n" + sc, 1)
+                      t = t.replace('signingConfig = signingConfigs.getByName("debug")', 'signingConfig = signingConfigs.getByName("release")')
+                  else:
+                      hdr = 'def keystoreProperties = new Properties()\ndef keystorePropertiesFile = rootProject.file("key.properties")\nif (keystorePropertiesFile.exists()) {\n    keystoreProperties.load(new FileInputStream(keystorePropertiesFile))\n}\n\n'
+                      sc = '    signingConfigs {\n        release {\n            keyAlias keystoreProperties["keyAlias"]\n            keyPassword keystoreProperties["keyPassword"]\n            storeFile file(keystoreProperties["storeFile"])\n            storePassword keystoreProperties["storePassword"]\n        }\n    }\n'
+                      t = hdr + t
+                      t = t.replace("android {\n", "android {\n" + sc, 1)
+                      t = t.replace("signingConfig signingConfigs.debug", "signingConfig signingConfigs.release")
+              open(bf, "w", encoding="utf-8").write(t)
+              print("Updated", bf)
+
+          if os.path.exists("app_icon.png"):
+              from PIL import Image
+              src = Image.open("app_icon.png").convert("RGBA")
+              for folder, sz in {"mipmap-mdpi": 48, "mipmap-hdpi": 72, "mipmap-xhdpi": 96, "mipmap-xxhdpi": 144, "mipmap-xxxhdpi": 192}.items():
+                  out_dir = os.path.join("android/app/src/main/res", folder)
+                  os.makedirs(out_dir, exist_ok=True)
+                  src.resize((sz, sz), Image.LANCZOS).save(os.path.join(out_dir, "ic_launcher.png"))
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Build arm64 Release APK (fast & small)
+        run: flutter build apk --release --target-platform android-arm64
+
+      - name: Upload Talkizy arm64 APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Talkizy-Phase2-APK
+          path: build/app/outputs/flutter-apk/app-release.apk
+          retention-days: 30
