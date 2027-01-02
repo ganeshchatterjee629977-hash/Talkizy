@@ -19,6 +19,12 @@ BoxDecoration glassBox({double radius = 18}) => BoxDecoration(
       border: Border.all(color: const Color(0x24FFFFFF)),
     );
 
+Map<String, dynamic> docMap(DocumentSnapshot doc) {
+  final raw = doc.data();
+  if (raw is Map<String, dynamic>) return raw;
+  return <String, dynamic>{};
+}
+
 class TalkizyApp extends StatelessWidget {
   const TalkizyApp({super.key});
 
@@ -138,8 +144,7 @@ class _AuthScreenState extends State<AuthScreen> {
                 ),
                 if (_err != null) ...[
                   const SizedBox(height: 10),
-                  Text(_err!,
-                      style: const TextStyle(color: Colors.redAccent)),
+                  Text(_err!, style: const TextStyle(color: Colors.redAccent)),
                 ],
                 const SizedBox(height: 16),
                 SizedBox(
@@ -178,7 +183,7 @@ class _TalkizyShellState extends State<TalkizyShell> {
   int _tab = 0;
 
   Widget _homeTab() {
-    return StreamBuilder<QuerySnapshot>>(
+    return StreamBuilder<QuerySnapshot>(
       stream: FirebaseFirestore.instance
           .collection('posts')
           .limit(20)
@@ -196,7 +201,7 @@ class _TalkizyShellState extends State<TalkizyShell> {
           itemCount: docs.length,
           separatorBuilder: (_, __) => const SizedBox(height: 12),
           itemBuilder: (context, i) {
-            final d = docs[i].data();
+            final d = docMap(docs[i]);
             final author = (d['authorName'] ?? d['userName'] ?? d['name'] ?? 'Talkizy User').toString();
             final text = (d['text'] ?? d['caption'] ?? d['content'] ?? '').toString();
             return Container(
@@ -222,7 +227,7 @@ class _TalkizyShellState extends State<TalkizyShell> {
   }
 
   Widget _chatsTab() {
-    return StreamBuilder<QuerySnapshot>>(
+    return StreamBuilder<QuerySnapshot>(
       stream: FirebaseFirestore.instance
           .collection('users')
           .limit(30)
@@ -243,7 +248,7 @@ class _TalkizyShellState extends State<TalkizyShell> {
           separatorBuilder: (_, __) => const SizedBox(height: 10),
           itemBuilder: (context, i) {
             final doc = docs[i];
-            final d = doc.data();
+            final d = docMap(doc);
             final name = (d['name'] ?? d['displayName'] ?? d['username'] ?? d['email'] ?? 'User').toString();
             final bio = (d['bio'] ?? d['status'] ?? 'Tap to chat').toString();
             return InkWell(
@@ -429,7 +434,7 @@ class _ChatScreenState extends State<ChatScreen> {
       body: Column(
         children: [
           Expanded(
-            child: StreamBuilder<QuerySnapshot>>(
+            child: StreamBuilder<QuerySnapshot>(
               stream: FirebaseFirestore.instance
                   .collection('dms')
                   .doc(_chatId)
@@ -440,10 +445,10 @@ class _ChatScreenState extends State<ChatScreen> {
                 if (!snap.hasData) {
                   return const Center(child: CircularProgressIndicator());
                 }
-                final docs = [...snap.data!.docs];
+                final docs = List.of(snap.data!.docs);
                 docs.sort((a, b) {
-                  final ta = a.data()['createdAt'] as Timestamp?;
-                  final tb = b.data()['createdAt'] as Timestamp?;
+                  final ta = docMap(a)['createdAt'] as Timestamp?;
+                  final tb = docMap(b)['createdAt'] as Timestamp?;
                   final ma = ta?.millisecondsSinceEpoch ?? 0;
                   final mb = tb?.millisecondsSinceEpoch ?? 0;
                   return ma.compareTo(mb);
@@ -452,7 +457,7 @@ class _ChatScreenState extends State<ChatScreen> {
                   padding: const EdgeInsets.all(12),
                   itemCount: docs.length,
                   itemBuilder: (context, i) {
-                    final d = docs[i].data();
+                    final d = docMap(docs[i]);
                     final me = d['senderId'] == widget.myUid;
                     final text = (d['text'] ?? '').toString();
                     return Align(
