@@ -51,7 +51,7 @@ jobs:
           if os.path.exists(manifest):
               m = open(manifest, "r", encoding="utf-8").read()
               m = re.sub(r'android:label="[^"]*"', 'android:label="Talkizy"', m)
-              for perm in ["android.permission.INTERNET", "android.permission.POST_NOTIFICATIONS"]:
+              for perm in ["android.permission.INTERNET", "android.permission.POST_NOTIFICATIONS", "android.permission.REQUEST_INSTALL_PACKAGES"]:
                   if perm not in m:
                       m = m.replace("<application", f'<uses-permission android:name="{perm}"/>\n    <application', 1)
               open(manifest, "w", encoding="utf-8").write(m)
