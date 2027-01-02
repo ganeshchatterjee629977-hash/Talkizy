@@ -18,66 +18,97 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Setup Flutter
+      - name: Setup Flutter (stable)
         uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.27.4'
+          channel: 'stable'
           cache: true
 
-      - name: Ensure Android project scaffold
+      - name: Install Pillow for app icon resizing
+        run: python3 -m pip install --quiet pillow
+
+      - name: Configure Android project & Firebase
         run: |
-          flutter create --no-pub --org com.talkizy --project-name talkizy --platforms android .
+          flutter create --org com.talkizy --project-name talkizy --platforms android .
+
           MANIFEST="android/app/src/main/AndroidManifest.xml"
           if [ -f "$MANIFEST" ]; then
             sed -i 's/android:label="[^"]*"/android:label="Talkizy"/g' "$MANIFEST"
             if ! grep -q "android.permission.INTERNET" "$MANIFEST"; then
               sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET"/>\n    <application|' "$MANIFEST"
             fi
+            if ! grep -q "android.permission.POST_NOTIFICATIONS" "$MANIFEST"; then
+              sed -i 's|<application|<uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>\n    <application|' "$MANIFEST"
+            fi
           fi
-          if [ -f "android/app/build.gradle.kts" ]; then
-            sed -i '/applicationId/s/com\.talkizy\.talkizy/com.talkizy.app/g' android/app/build.gradle.kts
-          fi
-          if [ -f "android/app/build.gradle" ]; then
-            sed -i '/applicationId/s/com\.talkizy\.talkizy/com.talkizy.app/g' android/app/build.gradle
-          fi
+
           if [ -f "google-services.json" ]; then
             mkdir -p android/app
             cp google-services.json android/app/google-services.json
           fi
 
-      - name: Configure Firebase & minSdk 23
-        run: |
-          if [ -f "android/settings.gradle" ]; then
-            sed -i '/id "com.android.application"/a\    id "com.google.gms.google-services" version "4.4.2" apply false' android/settings.gradle
-          fi
-          if [ -f "android/settings.gradle.kts" ]; then
-            sed -i '/id("com.android.application")/a\    id("com.google.gms.google-services") version("4.4.2") apply false' android/settings.gradle.kts
-          fi
-          if [ -f "android/app/build.gradle" ]; then
-            sed -i '/id "com.android.application"/a\    id "com.google.gms.google-services"' android/app/build.gradle
-            sed -i 's/flutter\.minSdkVersion/23/g' android/app/build.gradle
-          fi
-          if [ -f "android/app/build.gradle.kts" ]; then
-            sed -i '/id("com.android.application")/a\    id("com.google.gms.google-services")' android/app/build.gradle.kts
-            sed -i 's/flutter\.minSdkVersion/23/g' android/app/build.gradle.kts
-          fi
+          for SF in android/settings.gradle android/settings.gradle.kts; do
+            if [ -f "$SF" ] && ! grep -q "com.google.gms.google-services" "$SF"; then
+              python3 - "$SF" << 'PY'
+          import sys
+          p = sys.argv[1]
+          t = open(p).read()
+          line = '    id("com.google.gms.google-services") version "4.4.2" apply false\n' if p.endswith('.kts') else '    id "com.google.gms.google-services" version "4.4.2" apply false\n'
+          if 'plugins {' in t:
+              t = t.replace('plugins {\n', 'plugins {\n' + line, 1)
+          open(p, 'w').write(t)
+          PY
+            fi
+          done
 
-      - name: Apply Talkizy app icon
-        run: |
+          for BF in android/app/build.gradle android/app/build.gradle.kts; do
+            if [ -f "$BF" ]; then
+              sed -i '/applicationId/s/com\.talkizy\.talkizy/com.talkizy.app/g' "$BF"
+              python3 - "$BF" << 'PY'
+          import re, sys
+          p = sys.argv[1]
+          is_kts = p.endswith('.kts')
+          t = open(p).read()
+          t = re.sub(r'minSdk\s*=\s*flutter\.minSdkVersion', 'minSdk = 23', t)
+          t = re.sub(r'minSdkVersion\s+flutter\.minSdkVersion', 'minSdkVersion 23', t)
+          if 'com.google.gms.google-services' not in t and 'plugins {' in t:
+              plugin_line = '    id("com.google.gms.google-services")\n' if is_kts else '    id "com.google.gms.google-services"\n'
+              t = t.replace('plugins {\n', 'plugins {\n' + plugin_line, 1)
+          if 'CoreLibraryDesugaringEnabled' not in t and 'compileOptions {' in t:
+              flag = '        isCoreLibraryDesugaringEnabled = true\n' if is_kts else '        coreLibraryDesugaringEnabled true\n'
+              t = t.replace('compileOptions {\n', 'compileOptions {\n' + flag, 1)
+          if 'desugar_jdk_libs' not in t:
+              dep_line = '    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.0.4")\n' if is_kts else '    coreLibraryDesugaring "com.android.tools:desugar_jdk_libs:2.0.4"\n'
+              if 'dependencies {' in t:
+                  t = t.replace('dependencies {\n', 'dependencies {\n' + dep_line, 1)
+              else:
+                  t += f'\ndependencies {{\n{dep_line}}}\n'
+          open(p, 'w').write(t)
+          PY
+            fi
+          done
+
           if [ -f "app_icon.png" ]; then
-            python3 -m pip install --break-system-packages -q pillow 2>/dev/null || python3 -m pip install -q pillow
-            python3 -c 'import os; from PIL import Image; img=Image.open("app_icon.png").convert("RGBA"); [os.makedirs(f"android/app/src/main/res/mipmap-{k}", exist_ok=True) or img.resize((s,s), Image.LANCZOS).save(f"android/app/src/main/res/mipmap-{k}/ic_launcher.png") for k,s in [("mdpi",48),("hdpi",72),("xhdpi",96),("xxhdpi",144),("xxxhdpi",192)]]'
+            python3 - << 'PY'
+          from PIL import Image
+          import os
+          src = Image.open('app_icon.png').convert('RGBA')
+          for folder, sz in {'mipmap-mdpi':48,'mipmap-hdpi':72,'mipmap-xhdpi':96,'mipmap-xxhdpi':144,'mipmap-xxxhdpi':192}.items():
+              out_dir = os.path.join('android/app/src/main/res', folder)
+              os.makedirs(out_dir, exist_ok=True)
+              src.resize((sz, sz), Image.LANCZOS).save(os.path.join(out_dir, 'ic_launcher.png'))
+          PY
           fi
 
       - name: Install dependencies
         run: flutter pub get
 
-      - name: Build Release APK
-        run: flutter build apk --release
+      - name: Build Split Release APKs
+        run: flutter build apk --release --split-per-abi
 
-      - name: Upload Talkizy APK artifact
+      - name: Upload Talkizy arm64 APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: Talkizy-Phase2-APK
-          path: build/app/outputs/flutter-apk/app-release.apk
+          path: build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
           retention-days: 30
