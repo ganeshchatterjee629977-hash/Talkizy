@@ -88,7 +88,7 @@ jobs:
                   continue
               is_kts = bf.endswith(".kts")
               t = open(bf, "r", encoding="utf-8").read()
-              t = t.replace("com.talkizy.talkizy", "com.talkizy.app")
+              t = re.sub(r'(applicationId\s*=?\s*["\'])com\.talkizy\.talkizy(["\'])', r'\1com.talkizy.app\2', t)
               t = re.sub(r"minSdk\s*=\s*flutter\.minSdkVersion", "minSdk = 23", t)
               t = re.sub(r"minSdkVersion\s+flutter\.minSdkVersion", "minSdkVersion 23", t)
               if "com.google.gms.google-services" not in t and "plugins {" in t:
